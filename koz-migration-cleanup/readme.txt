@@ -1,38 +1,64 @@
 === KOZ Migration & Cleanup ===
 Contributors: ramirkz
-Donate link: https://www.paypal.com/cgi-bin/webscr?cmd=_donations&business=kozyriev%40uafree.org&item_name=Support+KOZ+WordPress+plugin+development&currency_code=USD
+Donate link: https://github.com/ramirkoz/ua-free-plugins#support-plugin-development
 Tags: migration, cleanup, diagnostics, database, snapshot
 Requires at least: 6.2
 Tested up to: 7.1
-Stable tag: 0.9.7
+Stable tag: 1.0.0
 Requires PHP: 8.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Privacy-safe WordPress environment snapshots and conservative inspection of likely plugin leftovers.
+Find and safely remove data left by deleted plugins: tables, options, cron, autoload, with dry run and backup.
 
 == Description ==
 
 KOZ Migration & Cleanup inventories installed plugins, WordPress database tables, scheduled hooks and autoload size. It can export privacy-safe JSON snapshots, inspect likely plugin-related leftovers, and identify migration candidates such as placeholder pages, legacy attachment links and old slugs.
 
-The scanner is read-only. Candidate matches are not treated as proof of ownership, and this release does not delete data or change plugin state during inspection.
+Every database table, option, scheduled event and post meta key is matched to its owner: WordPress core, an installed plugin, a plugin from the built-in signature catalogue, or a former UA FREE package (with its KOZ successor). Only data whose owner is not active can be cleaned.
+
+Scans never change anything. Every cleanup is a plan: a dry run lists the exact targets, you make a backup file (JSON or gzip SQL), tick the confirmation and type DELETE. Each action is logged, and JSON backups can be restored with one click.
 
 The plugin was originally developed for the UA FREE charitable foundation website, which became its first production and testing environment. The software is independently owned and maintained by Tony Kozyriev (`ramirkz`).
 
+= Part of the KOZ Suite =
+
+KOZ Migration & Cleanup is **one focused module of the broader KOZ Suite**, a family of independent WordPress plugins that share a common KOZ administration experience and visual identity.
+
+Each KOZ plugin remains independently installable, so site owners can use only the modules they need or combine several modules into one toolkit.
+
+Current public KOZ plugins:
+
+* [KOZ SEO Core](https://wordpress.org/plugins/koz-seo-core/) — technical SEO, schema, sitemaps, AI discovery and OpenAI Vision image ALT.
+* [KOZ Copy Actions](https://wordpress.org/plugins/koz-copy-actions/) — accessible copy-to-clipboard actions for selected WordPress content.
+* [KOZ URL-Only Comment Spam](https://wordpress.org/plugins/koz-url-only-comment-spam/) — privacy-first local moderation for URL-only comment spam.
+* [KOZ Static Translate](https://wordpress.org/plugins/koz-static-translate/) — AI-powered multilingual translation with Microsoft Azure AI Translator and static language routes.
+* [KOZ Translate Diagnostics](https://wordpress.org/plugins/koz-translate-diagnostics/) — read-only health checks and privacy-safe diagnostic reports for KOZ Static Translate.
+* [KOZ 404 Guard & URL Intelligence](https://wordpress.org/plugins/koz-404-guard/) — privacy-safe 404/410 diagnostics, controlled same-site redirects and URL intelligence.
+* [KOZ Consent Manager](https://wordpress.org/plugins/koz-consent-manager/) — privacy-first visitor consent, optional script control and Google Consent Mode v2 synchronization.
+* [KOZ Donate Stats & Conversions](https://wordpress.org/plugins/koz-donate-stats/) — local donation-journey analytics and consent-aware conversion events for WordPress.
+* [KOZ Site Bridge](https://wordpress.org/plugins/koz-site-bridge/) — secure read-only WordPress diagnostics, controlled same-site probes and authenticated REST automation.
+* KOZ Migration & Cleanup — privacy-safe inventory, ownership analysis and administrator-controlled cleanup.
+
 = Main features =
 
-* Read-only inventory of installed plugins, database tables, cron hooks and autoload size.
-* Environment snapshot export without option values or personal data.
-* Conservative per-plugin candidate inspection for options, metadata, tables and scheduled hooks.
-* Snapshot hashes for comparing exported reports.
-* Read-only placeholder-page inventory without exporting page content.
-* Privacy-safe detection of legacy `?attachment_id=` links with hashed attachment identifiers.
-* Suggested old-slug to current-path redirect map from WordPress `_wp_old_slug` history; no redirects are created automatically.
-* Independent operation without telemetry, remote services or a required suite framework.
+* Database owners report: data of removed, inactive and unknown plugins grouped by owner, with sizes.
+* Local signature catalogue of common plugins and of former UA FREE packages and their KOZ successors.
+* The 50 largest options, autoload size and fragmented tables (more than 10 MB of unused space).
+* Routine cleanup: expired transients, orphaned post/comment/term meta and relationships, oEmbed cache, old auto-drafts, old trash, extra revisions (the 5 newest are kept), spam and trashed comments.
+* Safe cleanup flow: dry run with exact targets, JSON or step-by-step SQL backup, explicit confirmation, action log, restore.
+* Turn off autoload for options of removed or inactive plugins; reversible.
+* Cron events without a handler, grouped by owner.
+* Old-slug redirects: checks what every old URL really returns, shows KOZ 404 Guard hits and, on confirmation, creates 301 rules in KOZ 404 Guard only for old URLs that return 404 or 410.
+* Replace legacy `?attachment_id=` links with direct file URLs, in batches, after a backup; WordPress keeps a revision of every changed post.
+* Compare the current site with an exported snapshot: plugins, tables, autoload and cron.
+* Site Health test and the read-only `kozmig_public_status` filter.
+* Privacy-safe environment snapshot export without option values or personal data.
+* No telemetry and no remote services.
 
 = Privacy =
 
-Exports omit option values and personal data. The plugin does not add telemetry or external requests.
+Exports omit option values and personal data. The plugin does not add telemetry. The only network requests are the optional old-URL check, which requests your own site. Backup files are stored in `wp-content/uploads/koz-migration-backups` with web access denied.
 
 = Support =
 
@@ -40,17 +66,27 @@ Developer support and charitable donations to UA FREE are displayed as separate 
 
 == Installation ==
 
-1. Deactivate the former UA FREE Migration & Cleanup package, but keep it installed until verification is complete.
-2. Upload and activate KOZ Migration & Cleanup.
-3. Open KOZ Suite > Migration & Cleanup.
-4. Verify the environment inventory and export a snapshot.
-5. Remove the former package only after the KOZ version works correctly.
+1. Upload and activate KOZ Migration & Cleanup.
+2. Open KOZ Suite > Migration & Cleanup and review the Database tab.
+3. If the former UA FREE Migration & Cleanup package is still active, deactivate it after checking the KOZ version.
 
 == Frequently Asked Questions ==
 
-= Does this version delete plugin data? =
+= Does the plugin delete anything by itself? =
 
-No. Version 0.9.5 scans and exports reports. Matches and redirect mappings are candidates that require separate verification.
+No. Scans are read-only. Data is removed only when you prepare a plan, make the backup, tick the confirmation and type DELETE.
+
+= Can it remove data of an active plugin? =
+
+No. Data of WordPress core, active plugins and shared libraries such as Action Scheduler is never offered for cleanup.
+
+= How do I undo a cleanup? =
+
+Open Backups & log. JSON backups (options, cron, meta, posts, comments, autoload) restore with one click. SQL backups of dropped tables are gzip files that you import with phpMyAdmin or WP-CLI.
+
+= Will replacing attachment links change my posts? =
+
+Yes, the post content changes, and WordPress keeps a revision. If KOZ Static Translate is active, changed posts may be translated again.
 
 = Are option values or personal data included in exports? =
 
@@ -61,6 +97,17 @@ No. The exported inventory contains names, counts, sizes, status information and
 No. It originated from production work for the foundation website but is independently owned and maintained by Tony Kozyriev.
 
 == Changelog ==
+
+= 1.0.0 =
+* New: database owners report with a local signature catalogue, including former UA FREE packages and their KOZ successors.
+* New: the 50 largest options, autoload size and fragmented tables.
+* New: safe cleanup with dry run, JSON or SQL backup, DELETE confirmation, action log and restore.
+* New: routine cleanup of transients, orphaned meta, oEmbed cache, auto-drafts, trash, revisions and spam.
+* New: autoload off for options of removed plugins, cron events without a handler.
+* New: old-slug redirect check and 301 rules in KOZ 404 Guard; `?attachment_id=` link replacement.
+* New: snapshot comparison, Site Health test, `kozmig_public_status` filter.
+* Changed: faster SQL scanning of post content; activation no longer deactivates the former package.
+* Changed: crypto-only support panel with corrected wallet addresses; Ukrainian translation.
 
 = 0.9.7 =
 * Updated WordPress compatibility metadata for WordPress 7.1.

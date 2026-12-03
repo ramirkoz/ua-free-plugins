@@ -16,8 +16,8 @@ A practical collection of 12 privacy-first WordPress plugins independently maint
 
 | Plugin slug | Version |
 |---|---:|
-| koz-migration-cleanup | 0.9.7 |
-| koz-static-translate | 0.9.39 |
+| koz-migration-cleanup | 1.0.0 (WordPress.org: not submitted) |
+| koz-static-translate | 0.11.5 (WordPress.org: 0.10.0; SVN after 7.2 tests) |
 | koz-translate-diagnostics | 0.4.0 (WordPress.org: LIVE) |
 | koz-seo-core | 2.1.22 |
 | koz-404-guard | 2.2.0 (WordPress.org: 2.1.4 live) |
@@ -27,7 +27,7 @@ A practical collection of 12 privacy-first WordPress plugins independently maint
 | koz-google-ads-campaign-builder | 1.5.0 (WordPress.org: submission pending) |
 | koz-copy-actions | 1.1.14 |
 | koz-url-only-comment-spam | 1.1.11 |
-| koz-suite-control-center | 0.4.8 (WordPress.org: updated review ZIP pending owner upload) |
+| koz-suite-control-center | 0.4.8 (WordPress.org: APPROVED 2026-11-30; first SVN release pending) |
 
 ## Current bundle
 

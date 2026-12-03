@@ -303,5 +303,10 @@
   "h": "h",
   "m": "m",
   "s": "s",
-  "until": "до"
+  "until": "до",
+  "Translate daily reports": "Перекладати щоденні звіти",
+  "Send daily reports to Azure": "Надсилати щоденні звіти в Azure",
+  "When off, the whole budget goes to core pages. Reports stay in the source language: their translated URLs redirect (301) to the original and are left out of the translation sitemap.": "Якщо вимкнено, увесь бюджет іде на основні сторінки. Звіти лишаються мовою оригіналу: їхні перекладені адреси переспрямовують (301) на оригінал і не потрапляють у sitemap перекладів.",
+  "Translate reports from the last N days": "Перекладати звіти лише за останні N днів",
+  "0 means all reports. Older reports are handled as if report translation were off: they are not sent to Azure, their translated URLs redirect (301) to the original and they are left out of the translation sitemap.": "0 — усі звіти. Старіші звіти обробляються так, ніби переклад звітів вимкнено: їх не надсилають в Azure, перекладені адреси ведуть (301) на оригінал, і їх немає в sitemap перекладів."
 }

@@ -29,62 +29,30 @@ final class KOZMIG_Content_Migration_Scanner {
 		);
 	}
 
-	private static function content_ids(): array {
-		$ids = get_posts(
-			array(
-				'post_type'              => array( 'page', 'post' ),
-				'post_status'            => 'publish',
-				'posts_per_page'         => -1,
-				'fields'                 => 'ids',
-				'orderby'                => 'ID',
-				'order'                  => 'ASC',
-				'no_found_rows'          => true,
-				'update_post_meta_cache' => false,
-				'update_post_term_cache' => false,
-			)
-		);
-
-		return array_map( 'intval', is_array( $ids ) ? $ids : array() );
+	/** Published posts and pages whose title or content contains any of the words (SQL search, in batches). */
+	private static function matching_rows( array $needles, array $types ): array {
+		global $wpdb;
+		$like   = array();
+		$args   = array();
+		foreach ( $needles as $needle ) {
+			$like[] = 'post_content LIKE %s OR post_title LIKE %s';
+			$args[] = '%' . $wpdb->esc_like( $needle ) . '%';
+			$args[] = '%' . $wpdb->esc_like( $needle ) . '%';
+		}
+		$in   = implode( ',', array_fill( 0, count( $types ), '%s' ) );
+		$args = array_merge( $types, $args );
+		$sql  = "SELECT ID, post_type, post_title, post_content FROM {$wpdb->posts} WHERE post_status = 'publish' AND post_type IN ({$in}) AND (" . implode( ' OR ', $like ) . ') ORDER BY ID LIMIT 5000';
+		$rows = $wpdb->get_results( $wpdb->prepare( $sql, $args ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Prepared read-only search; the report is cached.
+		return is_array( $rows ) ? $rows : array();
 	}
 
 	private static function placeholder_pages(): array {
-		$markers = array(
-			'lorem ipsum',
-			'dolor sit amet',
-			'dummy text',
-			'placeholder content',
-			'this is a sample page',
-		);
-		$items = array();
-		$total = 0;
-
-		$page_ids = get_posts(
-			array(
-				'post_type'              => 'page',
-				'post_status'            => 'publish',
-				'posts_per_page'         => -1,
-				'fields'                 => 'ids',
-				'orderby'                => 'ID',
-				'order'                  => 'ASC',
-				'no_found_rows'          => true,
-				'update_post_meta_cache' => false,
-				'update_post_term_cache' => false,
-			)
-		);
-
-		foreach ( is_array( $page_ids ) ? $page_ids : array() as $page_id ) {
-			$post = get_post( (int) $page_id );
-			if ( ! $post instanceof \WP_Post ) {
-				continue;
-			}
-			$haystack = strtolower(
-				remove_accents(
-					wp_strip_all_tags(
-						strip_shortcodes( (string) $post->post_title . ' ' . (string) $post->post_content )
-					)
-				)
-			);
-			$matched = '';
+		$markers = array( 'lorem ipsum', 'dolor sit amet', 'dummy text', 'placeholder content', 'this is a sample page' );
+		$items   = array();
+		$total   = 0;
+		foreach ( self::matching_rows( $markers, array( 'page' ) ) as $row ) {
+			$haystack = strtolower( remove_accents( wp_strip_all_tags( strip_shortcodes( (string) $row['post_title'] . ' ' . (string) $row['post_content'] ) ) ) );
+			$matched  = '';
 			foreach ( $markers as $marker ) {
 				if ( str_contains( $haystack, $marker ) ) {
 					$matched = $marker;
@@ -94,60 +62,34 @@ final class KOZMIG_Content_Migration_Scanner {
 			if ( '' === $matched ) {
 				continue;
 			}
-
 			++$total;
-			if ( count( $items ) >= self::SAMPLE_LIMIT ) {
-				continue;
+			if ( count( $items ) < self::SAMPLE_LIMIT ) {
+				$items[] = array( 'path' => self::post_path( (int) $row['ID'] ), 'title' => wp_strip_all_tags( (string) $row['post_title'] ), 'marker' => $matched );
 			}
-			$items[] = array(
-				'path'   => self::post_path( (int) $page_id ),
-				'title'  => wp_strip_all_tags( (string) $post->post_title ),
-				'marker' => $matched,
-			);
 		}
-
-		return array(
-			'count'     => $total,
-			'items'     => $items,
-			'truncated' => $total > count( $items ),
-		);
+		return array( 'count' => $total, 'items' => $items, 'truncated' => $total > count( $items ) );
 	}
 
 	private static function legacy_attachment_links(): array {
-		$total_links = 0;
+		$total_links  = 0;
 		$source_count = 0;
-		$items = array();
-
-		foreach ( self::content_ids() as $post_id ) {
-			$post = get_post( $post_id );
-			if ( ! $post instanceof \WP_Post || '' === (string) $post->post_content ) {
+		$items        = array();
+		foreach ( self::matching_rows( array( 'attachment_id=' ), array( 'page', 'post' ) ) as $row ) {
+			if ( ! preg_match_all( '/(?:\?|&amp;|&)attachment_id=(\d+)/i', (string) $row['post_content'], $matches ) ) {
 				continue;
 			}
-			if ( ! preg_match_all( '/(?:\?|&amp;|&)attachment_id=(\d+)/i', (string) $post->post_content, $matches ) ) {
-				continue;
-			}
-
-			$ids = array_values( array_unique( array_map( 'intval', $matches[1] ) ) );
 			$total_links += count( $matches[1] );
 			++$source_count;
-
-			foreach ( $ids as $attachment_id ) {
+			foreach ( array_values( array_unique( array_map( 'intval', $matches[1] ) ) ) as $attachment_id ) {
 				if ( count( $items ) >= self::SAMPLE_LIMIT ) {
 					break;
 				}
-				$items[] = array(
-					'source_path'            => self::post_path( $post_id ),
-					'post_type'              => (string) $post->post_type,
-					'attachment_fingerprint' => self::fingerprint( (string) $attachment_id ),
-				);
+				$items[] = array( 'source_path' => self::post_path( (int) $row['ID'] ), 'post_type' => (string) $row['post_type'], 'attachment_fingerprint' => self::fingerprint( (string) $attachment_id ) );
 			}
 		}
-
 		$attachment_counts = wp_count_posts( 'attachment' );
-		$attachment_posts = isset( $attachment_counts->inherit ) ? (int) $attachment_counts->inherit : 0;
-
 		return array(
-			'attachment_posts' => $attachment_posts,
+			'attachment_posts' => isset( $attachment_counts->inherit ) ? (int) $attachment_counts->inherit : 0,
 			'query_link_count' => $total_links,
 			'source_count'     => $source_count,
 			'items'            => $items,
@@ -225,10 +167,11 @@ final class KOZMIG_Content_Migration_Scanner {
 		}
 		$segments = explode( '/', $trimmed );
 		$last = array_pop( $segments );
-		if ( rawurldecode( (string) $last ) !== $current_slug ) {
+		// Non-Latin slugs are stored percent-encoded in post_name, so both sides are compared decoded.
+		if ( mb_strtolower( rawurldecode( (string) $last ) ) !== mb_strtolower( rawurldecode( $current_slug ) ) ) {
 			return '';
 		}
-		$segments[] = rawurlencode( $old_slug );
+		$segments[] = rawurlencode( rawurldecode( $old_slug ) );
 		return '/' . implode( '/', $segments ) . '/';
 	}
 

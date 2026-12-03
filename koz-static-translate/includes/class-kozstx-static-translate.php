@@ -40,6 +40,7 @@ final class KOZSTX_Static_Translate {
 	const DB_OPTION = 'kozstx_db_version';
 	const SETTINGS_OPTION = 'kozstx_settings';
 	const RUNTIME_OPTION = 'kozstx_runtime';
+	const RECENT_REPORTS_MAX = 400;
 	const REWRITE_OPTION = 'kozstx_rewrite_version';
 	const ROUTE_SCHEMA_VERSION = '0.10.0-koz-sitemap';
 	const CRON_HOOK = 'kozstx_cron';
@@ -169,6 +170,7 @@ final class KOZSTX_Static_Translate {
 		add_action( self::CRON_HOOK, array( __CLASS__, 'cron_tick' ) );
 		add_action( 'admin_init', array( __CLASS__, 'ensure_cron' ) );
 		add_action( 'update_option_' . self::SETTINGS_OPTION, array( __CLASS__, 'ensure_cron' ), 20, 0 );
+		add_action( 'update_option_' . self::SETTINGS_OPTION, array( __CLASS__, 'on_report_settings_changed' ), 21, 2 );
 
 		// One-time rewrite flush after the route schema changes (plugin updates do not run activation).
 		add_action( 'admin_init', array( __CLASS__, 'maybe_flush_rewrites' ), 99 );
@@ -220,6 +222,20 @@ final class KOZSTX_Static_Translate {
 		}
 		check_admin_referer( 'kozstx_clear_rejections' );
 		KOZSTX_Quota::clear_rejections();
+		// Jobs paused only because of those rejections can run again now; budget pauses stay as they are.
+		global $wpdb;
+		$tables = self::tables();
+		$now = current_time( 'mysql', true );
+		$wpdb->query(
+			$wpdb->prepare(
+				"UPDATE {$tables['queue']}
+				SET status = 'queued', attempts = 0, last_error = '', next_run_at = %s, locked_at = NULL, updated_at = %s
+				WHERE status = 'paused' AND last_error LIKE %s",
+				$now,
+				$now,
+				$wpdb->esc_like( 'Needs review:' ) . '%'
+			)
+		);
 		wp_safe_redirect( admin_url( 'admin.php?page=' . self::PAGE_SLUG ) );
 		exit;
 	}
@@ -575,7 +591,47 @@ final class KOZSTX_Static_Translate {
 			'background_worker' => 0,
 			'protected_terms' => KOZSTX_Azure_Client::DEFAULT_PROTECTED_TERMS,
 			'report_title_prefix' => '',
+			'translate_reports' => 1,
+			'report_max_age_days' => 0,
 		);
+	}
+
+	/** Daily reports are translated only when the site owner keeps this on; the budget otherwise goes to core pages. */
+	public static function reports_enabled(): bool {
+		return ! empty( self::settings()['translate_reports'] );
+	}
+
+	/**
+	 * Oldest report date (GMT) that is still translated, or '' when every report is.
+	 * Older reports are handled like reports with translation turned off.
+	 */
+	private static function report_cutoff_gmt(): string {
+		$days = (int) ( self::settings()['report_max_age_days'] ?? 0 );
+		return $days > 0 ? gmdate( 'Y-m-d H:i:s', time() - $days * DAY_IN_SECONDS ) : '';
+	}
+
+	/** Whether a report published at this GMT date is translated. */
+	public static function report_in_window( ?string $report_date ): bool {
+		if ( ! self::reports_enabled() ) {
+			return false;
+		}
+		$cutoff = self::report_cutoff_gmt();
+		if ( '' === $cutoff ) {
+			return true;
+		}
+		return null !== $report_date && '' !== $report_date && strcmp( $report_date, $cutoff ) >= 0;
+	}
+
+	/**
+	 * SQL condition, safe to concatenate, that is true for rows whose report is translated.
+	 * $column is a fixed column name from this class, never user input.
+	 */
+	private static function report_window_sql( string $column ): string {
+		if ( ! self::reports_enabled() ) {
+			return '0 = 1';
+		}
+		$cutoff = self::report_cutoff_gmt();
+		return '' === $cutoff ? '1 = 1' : $column . " >= '" . esc_sql( $cutoff ) . "'";
 	}
 
 	private static function default_runtime(): array {
@@ -695,6 +751,8 @@ final class KOZSTX_Static_Translate {
 			'background_worker' => empty( $input['background_worker'] ) ? 0 : 1,
 			'protected_terms' => array_key_exists( 'protected_terms', $input ) ? self::sanitize_terms( $input['protected_terms'] ) : (array) ( $current['protected_terms'] ?? array() ),
 			'report_title_prefix' => array_key_exists( 'report_title_prefix', $input ) ? self::short_text( sanitize_text_field( (string) $input['report_title_prefix'] ), 60 ) : (string) ( $current['report_title_prefix'] ?? '' ),
+			'translate_reports' => array_key_exists( 'translate_reports_present', $input ) ? ( empty( $input['translate_reports'] ) ? 0 : 1 ) : (int) ( $current['translate_reports'] ?? 1 ),
+			'report_max_age_days' => min( 3650, max( 0, absint( $input['report_max_age_days'] ?? $current['report_max_age_days'] ?? 0 ) ) ),
 		);
 	}
 
@@ -896,6 +954,12 @@ final class KOZSTX_Static_Translate {
 		if ( ( microtime( true ) - $started ) < 25 ) {
 			self::process_residual_queue();
 		}
+		if ( ( microtime( true ) - $started ) < 20 ) {
+			self::maybe_rescan_core_pages();
+		}
+		if ( self::reports_enabled() && ( microtime( true ) - $started ) < 20 ) {
+			self::reconcile_recent_reports();
+		}
 
 		self::$usage_kind = 'queue';
 		delete_transient( self::LOCK_KEY );
@@ -929,7 +993,46 @@ final class KOZSTX_Static_Translate {
 			self::save_runtime( $runtime );
 			self::requeue_paused_jobs();
 			self::log_event( 0, 0, '', 'info', 'monthly_cycle_resumed', 0, 'New monthly cycle. The queue has been resumed.' );
+			return;
 		}
+
+		// A daily or other short pause that has run out no longer blocks anything; stop reporting it.
+		if (
+			'' !== (string) $runtime['pause_reason']
+			&& 'monthly_limit' !== (string) $runtime['pause_reason']
+			&& time() >= (int) $runtime['pause_until']
+		) {
+			$runtime['pause_reason'] = '';
+			$runtime['pause_until'] = 0;
+			$runtime['last_error'] = '';
+			self::save_runtime( $runtime );
+		}
+	}
+
+	/**
+	 * Source paths to look up for a path typed in the admin: as typed (decoded) and
+	 * percent-encoded the way WordPress stores non-Latin permalinks.
+	 *
+	 * @return array{path:string,candidates:array<int,string>}
+	 */
+	private static function admin_source_path_lookup( string $decoded ): array {
+		$parsed = (string) wp_parse_url( $decoded, PHP_URL_PATH );
+		$path   = '/' . ltrim( '' !== $parsed ? $parsed : $decoded, '/' );
+		if ( '/' !== $path ) {
+			$path = trailingslashit( $path );
+		}
+		$encoded = implode( '/', array_map( 'rawurlencode', explode( '/', $path ) ) );
+		$lower   = (string) preg_replace_callback(
+			'/%[0-9A-F]{2}/',
+			static function ( array $match ): string {
+				return strtolower( $match[0] );
+			},
+			$encoded
+		);
+		return array(
+			'path'       => $path,
+			'candidates' => array( $path, $lower, $encoded ),
+		);
 	}
 
 	private static function pause_until( string $reason, int $timestamp, string $message ): void {
@@ -1104,59 +1207,111 @@ final class KOZSTX_Static_Translate {
 		self::save_runtime( $runtime );
 	}
 
+	/**
+	 * When report translation or the report window changes, look for reports inside the
+	 * new window on the next worker run instead of waiting up to six hours.
+	 *
+	 * @param mixed $old_value Previous settings.
+	 * @param mixed $value     New settings.
+	 */
+	public static function on_report_settings_changed( $old_value, $value ): void {
+		$old = is_array( $old_value ) ? $old_value : array();
+		$new = is_array( $value ) ? $value : array();
+		$keys = array( 'translate_reports', 'report_max_age_days' );
+		foreach ( $keys as $key ) {
+			if ( (string) ( $old[ $key ] ?? '' ) !== (string) ( $new[ $key ] ?? '' ) ) {
+				$runtime = self::runtime();
+				$runtime['last_recent_reports_at'] = '';
+				self::save_runtime( $runtime );
+				return;
+			}
+		}
+	}
+
 	private static function reconcile_recent_reports(): void {
 		if ( '' === self::report_title_like() ) {
 			return;
 		}
 		$runtime = self::runtime();
 		$last = ! empty( $runtime['last_recent_reports_at'] ) ? strtotime( (string) $runtime['last_recent_reports_at'] . ' UTC' ) : 0;
-		if ( $last && time() - $last < 6 * HOUR_IN_SECONDS ) {
+		// 0.11.5 registers every report in the window: run once right after the update.
+		$first_run = 2 !== (int) ( $runtime['recent_reports_rev'] ?? 0 );
+		if ( ! $first_run && $last && time() - $last < 6 * HOUR_IN_SECONDS ) {
 			return;
 		}
 
 		global $wpdb;
-		$ids = $wpdb->get_col(
-			$wpdb->prepare(
-				"SELECT ID FROM {$wpdb->posts}
-				WHERE post_type = 'post' AND post_status = 'publish' AND post_title LIKE %s
-				ORDER BY post_date_gmt DESC, ID DESC LIMIT 50",
-				self::report_title_like()
-			)
-		);
+		$cutoff = self::report_cutoff_gmt();
+		if ( '' !== $cutoff ) {
+			// With a report window, register every report inside it, not only the newest 50.
+			$ids = $wpdb->get_col(
+				$wpdb->prepare(
+					"SELECT ID FROM {$wpdb->posts}
+					WHERE post_type = 'post' AND post_status = 'publish' AND post_title LIKE %s
+						AND post_date_gmt >= %s
+					ORDER BY post_date_gmt DESC, ID DESC LIMIT %d",
+					self::report_title_like(),
+					$cutoff,
+					self::RECENT_REPORTS_MAX
+				)
+			);
+		} else {
+			$ids = $wpdb->get_col(
+				$wpdb->prepare(
+					"SELECT ID FROM {$wpdb->posts}
+					WHERE post_type = 'post' AND post_status = 'publish' AND post_title LIKE %s
+					ORDER BY post_date_gmt DESC, ID DESC LIMIT 50",
+					self::report_title_like()
+				)
+			);
+		}
 		foreach ( is_array( $ids ) ? $ids : array() as $id ) {
 			self::upsert_source_post( (int) $id, false );
 		}
+		$runtime = self::runtime();
 		$runtime['last_recent_reports_at'] = current_time( 'mysql', true );
+		$runtime['recent_reports_rev'] = 2;
 		self::save_runtime( $runtime );
 	}
 
-	private static function maybe_rescan_core_pages(): void {
-		$settings = self::settings();
-		$runtime = self::runtime();
-		$last = ! empty( $runtime['last_core_rescan_at'] ) ? strtotime( (string) $runtime['last_core_rescan_at'] . ' UTC' ) : 0;
-		if ( $last && time() - $last < (int) $settings['core_rescan_hours'] * HOUR_IN_SECONDS ) {
-			return;
-		}
-
+	/**
+	 * Re-scan a few core pages whose last scan is older than "core_rescan_hours", so text
+	 * that changes without a page save (media titles, menus, widgets) is picked up.
+	 * Pages stay public while they are re-scanned; only text that really changed makes a
+	 * language version incomplete. Local only: new text goes through the normal queue.
+	 */
+	private static function maybe_rescan_core_pages( int $limit = 2 ): void {
+		$hours = max( 1, (int) self::settings()['core_rescan_hours'] );
 		global $wpdb;
 		$tables = self::tables();
-		$now = current_time( 'mysql', true );
-		$wpdb->query(
-			"UPDATE {$tables['sources']}
-			SET scan_status = 'pending'
-			WHERE is_report = 0"
-		);
-		$wpdb->query(
+		$ids = $wpdb->get_col(
 			$wpdb->prepare(
-				"UPDATE {$tables['queue']}
-				SET status = 'queued', priority = 1, attempts = 0, next_run_at = %s, finished_at = NULL, updated_at = %s
-				WHERE category = 'core'",
-				$now,
-				$now
+				"SELECT id
+				FROM {$tables['sources']}
+				WHERE is_report = 0
+					AND scan_status = 'ready'
+					AND ( last_scanned_at IS NULL OR last_scanned_at < %s )
+				ORDER BY last_scanned_at IS NOT NULL, last_scanned_at ASC, id ASC
+				LIMIT %d",
+				gmdate( 'Y-m-d H:i:s', time() - $hours * HOUR_IN_SECONDS ),
+				max( 1, $limit )
 			)
 		);
-		$runtime['last_core_rescan_at'] = $now;
-		self::save_runtime( $runtime );
+		foreach ( is_array( $ids ) ? $ids : array() as $id ) {
+			$source = self::source_row( (int) $id );
+			if ( ! is_array( $source ) || self::scan_source( $source ) ) {
+				continue;
+			}
+			// A failed re-scan must not hide a page that was already translated; retry next interval.
+			$wpdb->update(
+				$tables['sources'],
+				array(
+					'scan_status' => 'ready',
+					'last_scanned_at' => current_time( 'mysql', true ),
+				),
+				array( 'id' => (int) $id )
+			);
+		}
 	}
 
 	public static function on_save_post( int $post_id, WP_Post $post, bool $update ): void {
@@ -1168,7 +1323,7 @@ final class KOZSTX_Static_Translate {
 		) {
 			return;
 		}
-		if ( 'existing_inventory' === self::content_scope() && ! self::source_exists_for_post( $post_id ) ) {
+		if ( 'existing_inventory' === self::content_scope() && ! self::source_exists_for_post( $post_id ) && ! self::is_recent_report( $post ) ) {
 			return;
 		}
 
@@ -1212,7 +1367,7 @@ final class KOZSTX_Static_Translate {
 		if ( ! $post instanceof WP_Post || 'publish' !== $post->post_status || ! in_array( $post->post_type, self::content_post_types(), true ) ) {
 			return 0;
 		}
-		if ( 'existing_inventory' === self::content_scope() && ! self::source_exists_for_post( $post_id ) ) {
+		if ( 'existing_inventory' === self::content_scope() && ! self::source_exists_for_post( $post_id ) && ! self::is_recent_report( $post ) ) {
 			return 0;
 		}
 
@@ -1297,6 +1452,9 @@ final class KOZSTX_Static_Translate {
 		int $priority,
 		bool $requeue
 	): void {
+		if ( $is_report && ! self::report_in_window( $report_date ) ) {
+			return;
+		}
 		global $wpdb;
 		$tables = self::tables();
 		$now = current_time( 'mysql', true );
@@ -1394,6 +1552,11 @@ final class KOZSTX_Static_Translate {
 		return '' !== $prefix
 			&& 'post' === $post->post_type
 			&& (bool) preg_match( '/^' . preg_quote( $prefix, '/' ) . '\s+\d{2}\.\d{2}\.\d{4}/u', html_entity_decode( $post->post_title, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
+	}
+
+	/** A daily report inside the "last N days" window; such reports are always translated. */
+	private static function is_recent_report( WP_Post $post ): bool {
+		return self::is_daily_report( $post ) && self::report_in_window( self::post_date_gmt( $post ) );
 	}
 
 	private static function post_date_gmt( WP_Post $post ): string {
@@ -2237,6 +2400,7 @@ final class KOZSTX_Static_Translate {
 				INNER JOIN {$tables['sources']} s ON s.id = q.source_id
 				WHERE q.status IN ('queued','retry')
 					AND (q.next_run_at IS NULL OR q.next_run_at <= %s)
+					AND (q.category <> 'report' OR (" . self::report_window_sql( 'q.report_date' ) . "))
 				ORDER BY q.priority ASC,
 					CASE WHEN q.category = 'core' THEN 0 ELSE 1 END ASC,
 					q.report_date DESC,
@@ -2626,6 +2790,17 @@ final class KOZSTX_Static_Translate {
 	private static function digit_signature(
 		string $text
 	): string {
+		// Thousands separators differ by language (125 000, 125.000, 125,000, 125'000): drop them.
+		$text = (string) preg_replace( '/(?<=\d)[.,\'\x{2019}](?=\d{3}(?!\d))/u', '', $text );
+		// Chinese and Japanese write large amounts with 万/萬 (10 000) and 亿/億 (100 000 000): 30万 = 300000.
+		$text = (string) preg_replace_callback(
+			'/(\d+(?:[.,]\d+)?)\s*([\x{4E07}\x{842C}\x{4EBF}\x{5104}])/u',
+			static function ( array $match ): string {
+				$multiplier = in_array( $match[2], array( "\u{4E07}", "\u{842C}" ), true ) ? 10000 : 100000000;
+				return sprintf( '%.0f', round( (float) str_replace( ',', '.', $match[1] ) * $multiplier ) );
+			},
+			$text
+		);
 		$compact = preg_replace(
 			'/[\s\x{00A0}\x{2007}\x{202F}\x{200B}\x{FEFF}\-]+/u',
 			'',
@@ -2926,6 +3101,14 @@ final class KOZSTX_Static_Translate {
 			if ( $post_id > 0 ) {
 				$source = self::source_by_post_id( $post_id );
 
+				$report_post = is_array( $source ) ? null : get_post( $post_id );
+				if ( $report_post instanceof WP_Post && 'publish' === $report_post->post_status && self::is_daily_report( $report_post ) && ! self::report_in_window( self::post_date_gmt( $report_post ) ) ) {
+					// Reports outside the inventory follow the same rule: back to the original.
+					header( 'X-Robots-Tag: noindex, follow', true );
+					wp_redirect( (string) get_permalink( $report_post ), 301, 'KOZ Static Translate' ); // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect -- This site's own permalink.
+					exit;
+				}
+
 				/*
 				 * Generic inventory recovery for builder/custom-rendered pages that
 				 * resolve to a real WordPress post but have not yet been registered
@@ -2943,6 +3126,13 @@ final class KOZSTX_Static_Translate {
 		if ( ! is_array( $source ) ) {
 			self::language_route_not_ready( $slug, 404 );
 			return;
+		}
+
+		if ( ! empty( $source['is_report'] ) && ! self::report_in_window( isset( $source['report_date'] ) ? (string) $source['report_date'] : null ) && '' !== (string) $source['source_url'] ) {
+			// Daily reports stay in the source language: send visitors and crawlers to the original.
+			header( 'X-Robots-Tag: noindex, follow', true );
+			wp_redirect( (string) $source['source_url'], 301, 'KOZ Static Translate' ); // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect -- The source URL is this site's own canonical post URL.
+			exit;
 		}
 
 		if ( 'ready' !== (string) $source['scan_status'] ) {
@@ -6261,6 +6451,7 @@ final class KOZSTX_Static_Translate {
 		if (
 			! is_array( $source )
 			|| 'ready' !== (string) $source['scan_status']
+			|| ( ! empty( $source['is_report'] ) && ! self::report_in_window( isset( $source['report_date'] ) ? (string) $source['report_date'] : null ) )
 		) {
 			return false;
 		}
@@ -6375,12 +6566,15 @@ final class KOZSTX_Static_Translate {
 		$tables = self::tables();
 		$source = $wpdb->get_row(
 			$wpdb->prepare(
-				"SELECT id, scan_status FROM {$tables['sources']} WHERE id = %d",
+				"SELECT id, scan_status, is_report, report_date FROM {$tables['sources']} WHERE id = %d",
 				$source_id
 			),
 			ARRAY_A
 		);
 		if ( ! is_array( $source ) || 'ready' !== (string) $source['scan_status'] ) {
+			return false;
+		}
+		if ( ! empty( $source['is_report'] ) && ! self::report_in_window( isset( $source['report_date'] ) ? (string) $source['report_date'] : null ) ) {
 			return false;
 		}
 
@@ -6472,7 +6666,7 @@ final class KOZSTX_Static_Translate {
 			"SELECT s.id, s.source_url, s.updated_at, q.language
 			FROM {$tables['sources']} s
 			INNER JOIN {$tables['queue']} q ON q.source_id = s.id
-			WHERE q.status = 'done' AND q.source_hash = s.local_hash AND s.scan_status = 'ready'
+			WHERE q.status = 'done' AND q.source_hash = s.local_hash AND s.scan_status = 'ready' AND (s.is_report = 0 OR (" . self::report_window_sql( 's.report_date' ) . "))
 			ORDER BY s.is_report ASC, s.report_date DESC, s.id ASC, q.language_order ASC",
 			ARRAY_A
 		);
@@ -6687,7 +6881,7 @@ final class KOZSTX_Static_Translate {
 						<tr><th><?php echo esc_html__( 'Available now', 'koz-static-translate' ); ?></th><td><?php echo esc_html( number_format_i18n( KOZSTX_Quota::available() ) ); ?></td></tr>
 						<tr><th><?php echo esc_html__( 'Page text waiting for the worker', 'koz-static-translate' ); ?></th><td><?php echo esc_html( number_format_i18n( self::residual_queue_size() ) ); ?></td></tr>
 						<tr><th><?php echo esc_html__( 'Segments no longer requested (rejected twice)', 'koz-static-translate' ); ?></th><td><?php echo esc_html( number_format_i18n( KOZSTX_Quota::blocked_rejections() ) ); ?>
-							<?php if ( KOZSTX_Quota::blocked_rejections() > 0 ) : ?>
+							<?php if ( KOZSTX_Quota::blocked_rejections() > 0 || self::review_paused_jobs() > 0 ) : ?>
 								<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="display:inline"><input type="hidden" name="action" value="kozstx_clear_rejections"><?php wp_nonce_field( 'kozstx_clear_rejections' ); ?><button class="button-link" type="submit"><?php echo esc_html__( 'Allow them again', 'koz-static-translate' ); ?></button></form>
 							<?php endif; ?></td></tr>
 					</tbody></table>
@@ -6751,6 +6945,8 @@ final class KOZSTX_Static_Translate {
 						<tr><th scope="row"><?php echo esc_html__( 'Core page rescan, hours', 'koz-static-translate' ); ?></th><td><input type="number" min="1" max="168" name="<?php echo esc_attr( self::SETTINGS_OPTION ); ?>[core_rescan_hours]" value="<?php echo esc_attr( (string) $settings['core_rescan_hours'] ); ?>"></td></tr>
 						<tr><th scope="row"><?php echo esc_html__( 'Do not translate', 'koz-static-translate' ); ?></th><td><textarea class="large-text code" rows="5" name="<?php echo esc_attr( self::SETTINGS_OPTION ); ?>[protected_terms]"><?php echo esc_textarea( implode( "\n", (array) ( $settings['protected_terms'] ?? array() ) ) ); ?></textarea><p class="description"><?php echo esc_html__( 'One term per line: brand names, payment systems, wallets. They are sent to Azure marked translate="no".', 'koz-static-translate' ); ?></p></td></tr>
 						<tr><th scope="row"><?php echo esc_html__( 'Daily report title prefix', 'koz-static-translate' ); ?></th><td><input class="regular-text" name="<?php echo esc_attr( self::SETTINGS_OPTION ); ?>[report_title_prefix]" value="<?php echo esc_attr( (string) ( $settings['report_title_prefix'] ?? '' ) ); ?>" placeholder="Report on"><p class="description"><?php echo esc_html__( 'Optional. Posts titled "<prefix> DD.MM.YYYY" are handled as daily reports (lower priority, newest first). Leave empty if the site has no such reports.', 'koz-static-translate' ); ?></p></td></tr>
+						<tr><th scope="row"><?php echo esc_html__( 'Translate daily reports', 'koz-static-translate' ); ?></th><td><input type="hidden" name="<?php echo esc_attr( self::SETTINGS_OPTION ); ?>[translate_reports_present]" value="1"><label><input type="checkbox" name="<?php echo esc_attr( self::SETTINGS_OPTION ); ?>[translate_reports]" value="1" <?php checked( ! empty( $settings['translate_reports'] ) ); ?>> <?php echo esc_html__( 'Send daily reports to Azure', 'koz-static-translate' ); ?></label><p class="description"><?php echo esc_html__( 'When off, the whole budget goes to core pages. Reports stay in the source language: their translated URLs redirect (301) to the original and are left out of the translation sitemap.', 'koz-static-translate' ); ?></p></td></tr>
+						<tr><th scope="row"><?php echo esc_html__( 'Translate reports from the last N days', 'koz-static-translate' ); ?></th><td><input type="number" min="0" max="3650" name="<?php echo esc_attr( self::SETTINGS_OPTION ); ?>[report_max_age_days]" value="<?php echo esc_attr( (string) ( $settings['report_max_age_days'] ?? 0 ) ); ?>"><p class="description"><?php echo esc_html__( '0 means all reports. Older reports are handled as if report translation were off: they are not sent to Azure, their translated URLs redirect (301) to the original and they are left out of the translation sitemap.', 'koz-static-translate' ); ?></p></td></tr>
 						<tr><th scope="row"><?php echo esc_html__( 'Maximum consecutive errors', 'koz-static-translate' ); ?></th><td><input type="number" min="3" max="30" name="<?php echo esc_attr( self::SETTINGS_OPTION ); ?>[max_attempts]" value="<?php echo esc_attr( (string) $settings['max_attempts'] ); ?>"></td></tr>
 					</table>
 					<?php submit_button( __( 'Save settings', 'koz-static-translate' ) ); ?>
@@ -6780,6 +6976,18 @@ final class KOZSTX_Static_Translate {
 
 	private static function admin_script( int $reset_ts ): void {
 		unset( $reset_ts );
+	}
+
+	/** Jobs paused for review because some of their segments were rejected twice. */
+	private static function review_paused_jobs(): int {
+		global $wpdb;
+		$tables = self::tables();
+		return (int) $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT COUNT(*) FROM {$tables['queue']} WHERE status = 'paused' AND last_error LIKE %s",
+				$wpdb->esc_like( 'Needs review:' ) . '%'
+			)
+		);
 	}
 
 	private static function queue_stats(): array {
@@ -6824,7 +7032,7 @@ final class KOZSTX_Static_Translate {
 			"SELECT COALESCE(SUM(s.source_chars),0)
 			FROM {$tables['queue']} q
 			INNER JOIN {$tables['sources']} s ON s.id = q.source_id
-			WHERE q.status <> 'done'"
+			WHERE q.status <> 'done' AND (q.category <> 'report' OR (" . self::report_window_sql( 'q.report_date' ) . "))"
 		);
 		return array(
 			'core_expected' => $core_expected,
@@ -6942,18 +7150,14 @@ final class KOZSTX_Static_Translate {
 		self::ajax_guard();
 		check_ajax_referer( self::AJAX_NONCE );
 
-		$raw_path = isset( $_POST['path'] ) ? sanitize_text_field( wp_unslash( $_POST['path'] ) ) : '';
+		$raw_path = isset( $_POST['path'] ) && is_string( $_POST['path'] ) ? sanitize_text_field( rawurldecode( sanitize_url( wp_unslash( $_POST['path'] ) ) ) ) : '';
 		$raw_path = is_string( $raw_path ) ? trim( $raw_path ) : '';
 		if ( '' === $raw_path ) {
 			wp_send_json_error( array( 'message' => __( 'Enter a source page path, for example /ua-free/.', 'koz-static-translate' ) ), 400 );
 		}
 
-		$parsed_path = (string) wp_parse_url( $raw_path, PHP_URL_PATH );
-		$path = '' !== $parsed_path ? $parsed_path : $raw_path;
-		$path = '/' . ltrim( $path, '/' );
-		if ( '/' !== $path ) {
-			$path = trailingslashit( $path );
-		}
+		$lookup = self::admin_source_path_lookup( $raw_path );
+		$path = $lookup['path'];
 
 		global $wpdb;
 		$tables = self::tables();
@@ -6962,9 +7166,11 @@ final class KOZSTX_Static_Translate {
 			$wpdb->prepare(
 				"SELECT id, post_id, source_path, source_title, local_hash, scan_status, is_report, report_date
 				FROM {$tables['sources']}
-				WHERE source_path = %s
+				WHERE source_path IN (%s, %s, %s)
 				LIMIT 1",
-				$path
+				$lookup['candidates'][0],
+				$lookup['candidates'][1],
+				$lookup['candidates'][2]
 			),
 			ARRAY_A
 		);
@@ -7136,7 +7342,7 @@ final class KOZSTX_Static_Translate {
 		self::ajax_guard();
 		check_ajax_referer( self::AJAX_NONCE );
 
-		$raw_path = isset( $_POST['path'] ) ? sanitize_text_field( wp_unslash( $_POST['path'] ) ) : '';
+		$raw_path = isset( $_POST['path'] ) && is_string( $_POST['path'] ) ? sanitize_text_field( rawurldecode( sanitize_url( wp_unslash( $_POST['path'] ) ) ) ) : '';
 		$raw_path = is_string( $raw_path ) ? trim( $raw_path ) : '';
 		if ( '' === $raw_path ) {
 			wp_send_json_error(
@@ -7145,12 +7351,8 @@ final class KOZSTX_Static_Translate {
 			);
 		}
 
-		$parsed_path = (string) wp_parse_url( $raw_path, PHP_URL_PATH );
-		$path = '' !== $parsed_path ? $parsed_path : $raw_path;
-		$path = '/' . ltrim( $path, '/' );
-		if ( '/' !== $path ) {
-			$path = trailingslashit( $path );
-		}
+		$lookup = self::admin_source_path_lookup( $raw_path );
+		$path = $lookup['path'];
 
 		global $wpdb;
 		$tables = self::tables();
@@ -7159,9 +7361,11 @@ final class KOZSTX_Static_Translate {
 			$wpdb->prepare(
 				"SELECT id, source_path, source_title, scan_status
 				FROM {$tables['sources']}
-				WHERE source_path = %s
+				WHERE source_path IN (%s, %s, %s)
 				LIMIT 1",
-				$path
+				$lookup['candidates'][0],
+				$lookup['candidates'][1],
+				$lookup['candidates'][2]
 			),
 			ARRAY_A
 		);

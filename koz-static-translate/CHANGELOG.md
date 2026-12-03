@@ -1,3 +1,42 @@
+## 0.11.5
+
+- Fixed: with "Translate reports from the last N days" set, every report inside the window is now added to the translation queue (up to 400). Before, only the newest 50 reports were registered every 6 hours, so with a longer window, for example 90 days, older reports inside it were never translated. With the window set to 0 (all reports) the newest 50 are still taken per run, as before.
+- Changed: the report check runs on the next worker run after the "Translate daily reports" or report window setting changes, and once right after updating to 0.11.5, instead of waiting up to 6 hours.
+
+## 0.11.4
+
+- Fixed: Chinese and Japanese translations that write large amounts with 万/萬 (10,000) or 亿/億 (100,000,000), for example 30万 for 300 000, are no longer rejected as "numbers changed". A real change of the amount is still rejected.
+
+## 0.11.3
+
+- Fixed: two Plugin Check warnings (non-sanitized $_POST['path'] in the page readiness tools). The path is now sanitized with sanitize_url() before it is decoded.
+
+## 0.11.2
+
+- Fixed: "Allow them again" for twice-rejected segments now also puts the jobs that were paused for review because of those segments back in the queue. Before, they waited until the next monthly cycle. Jobs paused for budget are not touched. The link is also shown when only such paused jobs are left.
+
+## 0.11.1
+
+- Fixed: translations were rejected as "numbers changed" when the target language writes thousands with a dot, comma or apostrophe (125.000, 125,000, 125'000) while the source uses a space (125 000). Number-heavy pages such as daily reports could never finish in German, Portuguese, Indonesian, Hindi, Japanese and other languages, and the same text was paid for twice.
+
+## 0.11.0
+
+- New: "Translate reports from the last N days" setting (0 = all reports, the default, so nothing changes until it is set). Reports older than N days are handled as if report translation were off: they are not queued or sent to Azure, the worker skips their jobs, their translated URLs redirect (301) to the original, and they are left out of the translation sitemap, the language switcher and the queue estimate. A report that ages out of the window is redirected from then on.
+- Fixed: new daily reports inside the window are added to the translation inventory when they are published and every 6 hours, also with the "existing inventory" scope. Before, reports published after the first inventory were never registered.
+
+## 0.10.3
+
+- Fixed: the "core page re-scan" interval (12 hours by default) now actually runs. The background worker re-scans two core pages per run once their last scan is older than the interval, so text that changes without saving the page (media titles, menus, widgets) is picked up. Pages stay public during the re-scan, and a failed re-scan no longer hides a translated page. New text goes through the normal queue and budget.
+
+## 0.10.2
+
+- Fixed: the single-page readiness check and "Show missing source segments" now find pages whose address contains non-Latin characters (for example Cyrillic), typed either as text or percent-encoded.
+- Fixed: "System pause" no longer keeps showing a daily-limit pause, and its error message, after the pause has ended.
+
+## 0.10.1
+
+- New: "Translate daily reports" setting (on by default). When it is off, daily reports are not queued or sent to Azure, the worker skips existing report jobs, translated report URLs redirect (301) to the original, and reports are left out of the translation sitemap and the queue estimate.
+
 ## 0.10.0
 
 - Fixed: public page views (visitors and search engine crawlers) no longer call Azure Translator. Source-language text found on rendered translated pages is queued for the background worker instead. Before this change crawlers could use the whole monthly budget and wait up to 24 seconds per page.

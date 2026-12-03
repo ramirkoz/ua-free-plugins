@@ -3,7 +3,7 @@
  * Plugin Name: KOZ Migration & Cleanup
  * Plugin URI: https://github.com/ramirkoz/ua-free-plugins
  * Description: Creates privacy-safe WordPress environment snapshots and conservatively identifies likely plugin leftovers.
- * Version: 0.9.7
+ * Version: 1.0.0
  * Author: Tony Kozyriev
  * Author URI: https://www.linkedin.com/in/tonykoz/
  * Text Domain: koz-migration-cleanup
@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'KOZMIG_VERSION', '0.9.7' );
+define( 'KOZMIG_VERSION', '1.0.0' );
 define( 'KOZMIG_FILE', __FILE__ );
 define( 'KOZMIG_DIR', plugin_dir_path( __FILE__ ) );
 define( 'KOZMIG_URL', plugin_dir_url( __FILE__ ) );
@@ -28,6 +28,15 @@ require_once KOZMIG_DIR . 'includes/class-kozmig-suite-registry.php';
 require_once KOZMIG_DIR . 'includes/class-kozmig-content-migration-scanner.php';
 require_once KOZMIG_DIR . 'includes/class-kozmig-environment-scanner.php';
 require_once KOZMIG_DIR . 'includes/class-kozmig-snapshot-manager.php';
+require_once KOZMIG_DIR . 'includes/class-kozmig-signatures.php';
+require_once KOZMIG_DIR . 'includes/class-kozmig-ownership.php';
+require_once KOZMIG_DIR . 'includes/class-kozmig-backup.php';
+require_once KOZMIG_DIR . 'includes/class-kozmig-cleanup.php';
+require_once KOZMIG_DIR . 'includes/class-kozmig-redirects.php';
+require_once KOZMIG_DIR . 'includes/class-kozmig-links.php';
+require_once KOZMIG_DIR . 'includes/class-kozmig-compare.php';
+require_once KOZMIG_DIR . 'includes/class-kozmig-health.php';
+require_once KOZMIG_DIR . 'includes/class-kozmig-admin-views.php';
 require_once KOZMIG_DIR . 'includes/class-kozmig-admin.php';
 require_once KOZMIG_DIR . 'includes/class-kozmig-plugin.php';
 
@@ -57,16 +66,14 @@ add_action(
 		if ( ! current_user_can( 'activate_plugins' ) ) {
 			return;
 		}
-		$count = (int) get_transient( 'kozmig_legacy_deactivated' );
-		if ( $count <= 0 ) {
-			return;
+		foreach ( (array) get_option( 'active_plugins', array() ) as $kozmig_file ) {
+			if ( str_starts_with( (string) $kozmig_file, 'ua-free-migration-cleanup/' ) ) {
+				?>
+				<div class="notice notice-warning"><p><?php echo esc_html__( 'The former UA FREE Migration & Cleanup package is still active. Deactivate it after checking that KOZ Migration & Cleanup works.', 'koz-migration-cleanup' ); ?> <a href="<?php echo esc_url( admin_url( 'plugins.php' ) ); ?>"><?php echo esc_html__( 'Plugins', 'koz-migration-cleanup' ); ?></a></p></div>
+				<?php
+				return;
+			}
 		}
-		delete_transient( 'kozmig_legacy_deactivated' );
-		?>
-		<div class="notice notice-success is-dismissible">
-			<p><?php echo esc_html__( 'KOZ Migration & Cleanup activated. The former UA FREE package was deactivated without deleting its files or data.', 'koz-migration-cleanup' ); ?></p>
-		</div>
-		<?php
 	}
 );
 

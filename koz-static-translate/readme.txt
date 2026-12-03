@@ -4,7 +4,7 @@ Donate link: https://github.com/ramirkoz/ua-free-plugins#support-plugin-developm
 Tags: translation, multilingual, azure, static translation, language switcher
 Requires at least: 6.0
 Tested up to: 7.1
-Stable tag: 0.10.0
+Stable tag: 0.11.5
 Requires PHP: 8.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -37,6 +37,7 @@ Current public KOZ plugins:
 * [KOZ 404 Guard & URL Intelligence](https://wordpress.org/plugins/koz-404-guard/) — privacy-safe 404/410 diagnostics, controlled same-site redirects and URL intelligence.
 * [KOZ Consent Manager](https://wordpress.org/plugins/koz-consent-manager/) — privacy-first visitor consent, optional script control and Google Consent Mode v2 synchronization.
 * [KOZ Donate Stats & Conversions](https://wordpress.org/plugins/koz-donate-stats/) — local donation-journey analytics and consent-aware conversion events for WordPress.
+
 * [KOZ Site Bridge](https://wordpress.org/plugins/koz-site-bridge/) — secure read-only WordPress diagnostics, controlled same-site probes and authenticated REST automation.
 
 = Main features =
@@ -114,6 +115,35 @@ No. Existing settings determine whether the queue and public routes are enabled.
 No. It originated from production work for the foundation website but is independently owned and maintained by Tony Kozyriev.
 
 == Changelog ==
+
+= 0.11.5 =
+* Fixed: with "Translate reports from the last N days" set, every report inside the window is now added to the translation queue. Before, only the newest 50 reports were registered, so with a longer window (for example 90 days) older reports inside it were never translated. The check also runs right after the window or report setting changes, instead of up to six hours later.
+
+= 0.11.4 =
+* Fixed: Chinese and Japanese translations that write large amounts with 万/萬 (10,000) or 亿/億 (100,000,000), for example 30万 for 300 000, are no longer rejected as "numbers changed". A real change of the amount is still rejected.
+
+= 0.11.3 =
+* Fixed: two Plugin Check warnings (non-sanitized $_POST['path'] in the page readiness tools). The path is now sanitized with sanitize_url() before it is decoded.
+
+= 0.11.2 =
+* Fixed: "Allow them again" for twice-rejected segments now also puts the jobs that were paused for review because of those segments back in the queue. Before, they waited until the next monthly cycle. Jobs paused for budget are not touched. The link is also shown when only such paused jobs are left.
+
+= 0.11.1 =
+* Fixed: translations were rejected as "numbers changed" when the target language writes thousands with a dot, comma or apostrophe (125.000, 125,000, 125'000) while the source uses a space (125 000). Number-heavy pages such as daily reports could never finish in German, Portuguese, Indonesian, Hindi, Japanese and other languages, and the same text was paid for twice.
+
+= 0.11.0 =
+* New: "Translate reports from the last N days" setting (0 = all reports, the default, so nothing changes until it is set). Reports older than N days are handled as if report translation were off: they are not queued or sent to Azure, the worker skips their jobs, their translated URLs redirect (301) to the original, and they are left out of the translation sitemap, the language switcher and the queue estimate. A report that ages out of the window is redirected from then on.
+* Fixed: new daily reports inside the window are added to the translation inventory when they are published and every 6 hours, also with the "existing inventory" scope. Before, reports published after the first inventory were never registered.
+
+= 0.10.3 =
+* Fixed: the "core page re-scan" interval (12 hours by default) now actually runs. The background worker re-scans two core pages per run once their last scan is older than the interval, so text that changes without saving the page (media titles, menus, widgets) is picked up. Pages stay public during the re-scan, and a failed re-scan no longer hides a translated page. New text goes through the normal queue and budget.
+
+= 0.10.2 =
+* Fixed: the single-page readiness check and "Show missing source segments" now find pages whose address contains non-Latin characters (for example Cyrillic), typed either as text or percent-encoded.
+* Fixed: "System pause" no longer keeps showing a daily-limit pause, and its error message, after the pause has ended.
+
+= 0.10.1 =
+* New: "Translate daily reports" setting. When it is off, daily reports are not queued or sent to Azure, their translated URLs redirect (301) to the original, and they are left out of the translation sitemap and the queue estimate. The whole budget goes to core pages.
 
 = 0.10.0 =
 * Fixed: public page views (visitors and search engine crawlers) no longer call Azure Translator. Source-language text found on rendered translated pages is queued for the background worker instead. Before this change crawlers could use the whole monthly budget and wait up to 24 seconds per page.
@@ -323,6 +353,33 @@ No. It originated from production work for the foundation website but is indepen
 * Last stable release under the former UA FREE public branding.
 
 == Upgrade Notice ==
+
+= 0.11.5 =
+Reports inside the report window are all translated, not only the newest 50.
+
+= 0.11.4 =
+Chinese and Japanese amounts written with 万 or 億 are accepted.
+
+= 0.11.3 =
+Plugin Check clean-up; no behaviour change.
+
+= 0.11.2 =
+"Allow them again" resumes the jobs that were paused for review.
+
+= 0.11.1 =
+Stops rejecting translations that only change the thousands separator.
+
+= 0.11.0 =
+Adds an option to translate only recent daily reports, so the budget covers new reports without creating thousands of unfinished pages.
+
+= 0.10.3 =
+Core pages are re-scanned on the configured interval again, so changed media titles and menus get translated.
+
+= 0.10.2 =
+Fixes the page check for non-Latin addresses and a stale pause status. No settings change.
+
+= 0.10.1 =
+Adds an option to keep daily reports untranslated so the Azure budget goes to core pages.
 
 = 0.10.0 =
 Stops page views and crawlers from spending the Azure Translator budget, stops paying twice for rejected text and adds a daily budget. Recommended for all sites.

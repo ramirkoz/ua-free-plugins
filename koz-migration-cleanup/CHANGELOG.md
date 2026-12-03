@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.0
+- Database owners report: tables, options, cron and post meta grouped by owner (core, active, inactive, not installed, shared, unknown) using a local signature catalogue, including former UA FREE packages and their KOZ successors.
+- The 50 largest options, autoload size, fragmented tables.
+- Safe cleanup plans: dry run with exact targets, JSON or step-by-step gzip SQL backup, DELETE confirmation, action log, one-click restore of JSON backups.
+- Routine cleanup categories: expired transients, orphaned post/comment/term meta and relationships, oEmbed cache, auto-drafts, old trash, revisions beyond 5, spam and trashed comments.
+- Autoload off for options of removed or inactive owners; cron events without a handler.
+- Old-slug redirect check (HEAD, no redirects followed) with KOZ 404 Guard hits; 301 rules created in KOZ 404 Guard on confirmation, only for old URLs that return 404/410. Fixed empty old URLs for non-Latin (percent-encoded) slugs.
+- `?attachment_id=` link replacement in batches of 25 after a JSON backup.
+- Snapshot comparison; Site Health test `kozmig_database`; `kozmig_public_status` filter.
+- Content scans use SQL LIKE queries instead of loading every post.
+- Activation no longer deactivates the former package; an admin notice is shown instead.
+- Support panel: PayPal removed, wallet addresses corrected. Ukrainian translation of all new strings.
+
 ## 0.9.7
 - Updated WordPress compatibility metadata for WordPress 7.1.
 - No functional changes.

@@ -1,0 +1,82 @@
+{
+  "as_of": "2026-12-03",
+  "scope": "12 public KOZ plugins",
+  "packages": [
+    {
+      "slug": "koz-static-translate",
+      "version": "0.11.5",
+      "zip": "koz-static-translate-0.11.5.zip",
+      "sha256": "67df5f53d46c4f953e621eae423b73bd727eb1362af69411b83e7b3e7aac3b66"
+    },
+    {
+      "slug": "koz-suite-control-center",
+      "version": "0.4.8",
+      "zip": "koz-suite-control-center-0.4.8-wordpress-review.zip",
+      "sha256": "590459651036231219791d9f76244ebcfd057d8db59471485103d3eaabe289e8"
+    },
+    {
+      "slug": "koz-seo-core",
+      "version": "2.2.0",
+      "zip": "koz-seo-core-2.2.0.zip",
+      "sha256": "70725320bf705efdb679abb57fb02e2a39013aadbef1cf3c2566a092a99756b9"
+    },
+    {
+      "slug": "koz-url-only-comment-spam",
+      "version": "1.2.0",
+      "zip": "koz-url-only-comment-spam-1.2.0.zip",
+      "sha256": "6d99c186045b7a35e715288140946e6a6f0a9a949f9b7cdb94e1eb0d853500e4"
+    },
+    {
+      "slug": "koz-copy-actions",
+      "version": "1.2.0",
+      "zip": "koz-copy-actions-1.2.0.zip",
+      "sha256": "7490c8bb20602c1fa429d5e106569d73d9342e2de80b10920dfe13b0c03445c6"
+    },
+    {
+      "slug": "koz-404-guard",
+      "version": "2.2.0",
+      "zip": "koz-404-guard-2.2.0.zip",
+      "sha256": "8ea07dfd09d46e0ec0324bd2b99850078a7f5303989e4da8ffe6b87de2edfc60"
+    },
+    {
+      "slug": "koz-consent-manager",
+      "version": "0.3.0",
+      "zip": "koz-consent-manager-0.3.0.zip",
+      "sha256": "1dd3c1afd6c9d77e5b42f2015aa2d3931e48c64eccb8c0332a122c2f49815d0b"
+    },
+    {
+      "slug": "koz-translate-diagnostics",
+      "version": "0.4.0",
+      "zip": "koz-translate-diagnostics-0.4.0.zip",
+      "sha256": "4ab427a118155e1ef3c09f77ea687e4de1e373fad91fcc292030788447307fc9"
+    },
+    {
+      "slug": "koz-donate-stats",
+      "version": "1.4.0",
+      "zip": "koz-donate-stats-1.4.0.zip",
+      "sha256": "d04c74872f319dd29a6db187eac7af455e7c919eeac30e41ca468b74d27fda79"
+    },
+    {
+      "slug": "koz-site-bridge",
+      "version": "0.6.0",
+      "zip": "koz-site-bridge-0.6.0.zip",
+      "sha256": "391698d3a7dad75982b1fd2f99d66efbd7a5b17e42c5db9de650ba04c14181d6"
+    },
+    {
+      "slug": "koz-migration-cleanup",
+      "version": "1.0.0",
+      "zip": "koz-migration-cleanup-1.0.0.zip",
+      "sha256": "2671da7594ceda9ad25b3fb5d6bd67bab1f258f45b65e0fa3a9757dc33f49d59"
+    },
+    {
+      "slug": "koz-google-ads-campaign-builder",
+      "version": "1.5.0",
+      "zip": "koz-google-ads-campaign-builder-1.5.0.zip",
+      "sha256": "3f3165b61ca3fd209be4765a0ac01986415004e80c5a60824dd6467b7d9416b1"
+    }
+  ],
+  "private_hub": "NOT included in public GitHub or public package ZIP",
+  "readme_policy": "Existing published-plugin readmes preserved. Static Translate and Migration & Cleanup source descriptions updated for suite links; WordPress.org readmes after 7.2 testing.",
+  "wordpress_status": "Control Center approved 2026-11-30, first SVN release not yet done; other SVN updates deferred until WordPress 7.2 tests.",
+  "public_zip_sha256": "81f48c8ba6ec1d67f8d632fea885944964e9a6f00e4e58d870f7abc132e45d29"
+}

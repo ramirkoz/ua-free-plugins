@@ -40,6 +40,7 @@ final class KOZMIG_Snapshot_Manager {
 	public static function rescan(): void {
 		self::guard( 'kozmig_rescan' );
 		KOZMIG_Environment_Scanner::clear_cache();
+		KOZMIG_Ownership::clear_cache();
 		wp_safe_redirect( admin_url( 'admin.php?page=' . KOZMIG_Admin::PAGE_SLUG . '&rescanned=1' ) );
 		exit;
 	}

@@ -4,3 +4,9 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "X-Domain: koz-static-translate\n"
+
+msgid "Translate reports from the last N days"
+msgstr ""
+
+msgid "0 means all reports. Older reports are handled as if report translation were off: they are not sent to Azure, their translated URLs redirect (301) to the original and they are left out of the translation sitemap."
+msgstr ""

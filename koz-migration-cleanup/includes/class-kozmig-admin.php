@@ -13,6 +13,36 @@ final class KOZMIG_Admin {
 		add_action( 'admin_menu', array( __CLASS__, 'remove_legacy_menus' ), 10000 );
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'enqueue_assets' ) );
 		KOZMIG_Snapshot_Manager::init();
+		KOZMIG_Backup::init();
+		KOZMIG_Cleanup::init();
+		KOZMIG_Redirects::init();
+		KOZMIG_Links::init();
+		KOZMIG_Compare::init();
+	}
+
+	/** Admin URL of a tab. */
+	public static function url( string $tab = 'overview', array $args = array() ): string {
+		return add_query_arg( array_merge( array( 'page' => self::PAGE_SLUG, 'tab' => $tab ), $args ), admin_url( 'admin.php' ) );
+	}
+
+	private static function notice(): void {
+		$notice  = isset( $_GET['kozmig_notice'] ) ? sanitize_key( wp_unslash( (string) $_GET['kozmig_notice'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Display-only redirect notice.
+		$error   = isset( $_GET['kozmig_error'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['kozmig_error'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Display-only redirect notice.
+		$count   = isset( $_GET['count'] ) ? absint( $_GET['count'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Display-only redirect notice.
+		$map     = array(
+			'executed'       => sprintf( /* translators: %d: items. */ __( 'Done: %d item(s) removed or changed. The backup is listed below.', 'koz-migration-cleanup' ), $count ),
+			'restored'       => sprintf( /* translators: %d: items. */ __( 'Restored %d item(s) from the backup.', 'koz-migration-cleanup' ), $count ),
+			'backup_deleted' => __( 'Backup file deleted.', 'koz-migration-cleanup' ),
+			'checked'        => __( 'Old URLs checked.', 'koz-migration-cleanup' ),
+			'redirects'      => sprintf( /* translators: %d: rules. */ __( '%d redirect rule(s) created in KOZ 404 Guard.', 'koz-migration-cleanup' ), $count ),
+			'links_backup'   => __( 'Backup of the affected posts created.', 'koz-migration-cleanup' ),
+			'compared'       => __( 'Snapshots compared.', 'koz-migration-cleanup' ),
+		);
+		if ( '' !== $error ) {
+			echo '<div class="notice notice-error inline"><p>' . esc_html( $error ) . '</p></div>';
+		} elseif ( isset( $map[ $notice ] ) ) {
+			echo '<div class="notice notice-success inline"><p>' . esc_html( $map[ $notice ] ) . '</p></div>';
+		}
 	}
 
 	public static function register_menu(): void {
@@ -42,6 +72,21 @@ final class KOZMIG_Admin {
 			array(),
 			KOZMIG_VERSION
 		);
+		wp_enqueue_script( 'kozmig-admin', KOZMIG_URL . 'assets/admin.js', array(), KOZMIG_VERSION, true );
+		wp_localize_script(
+			'kozmig-admin',
+			'KOZMIGAdmin',
+			array(
+				'ajaxUrl'   => admin_url( 'admin-ajax.php' ),
+				'dumpNonce' => wp_create_nonce( 'kozmig_dump' ),
+				'linkNonce' => wp_create_nonce( 'kozmig_links' ),
+				'working'   => __( 'Working… keep this page open.', 'koz-migration-cleanup' ),
+				'failed'    => __( 'The request failed. Try again.', 'koz-migration-cleanup' ),
+				'rows'      => __( 'rows', 'koz-migration-cleanup' ),
+				'done'      => __( 'Done.', 'koz-migration-cleanup' ),
+				'changed'   => __( 'Changed posts:', 'koz-migration-cleanup' ),
+			)
+		);
 	}
 
 
@@ -54,10 +99,18 @@ final class KOZMIG_Admin {
 		$tab = is_string( $tab_input ) ? sanitize_key( $tab_input ) : 'overview';
 		$tabs = array(
 			'overview'    => __( 'Overview', 'koz-migration-cleanup' ),
+			'database'    => __( 'Database', 'koz-migration-cleanup' ),
+			'cleanup'     => __( 'Cleanup', 'koz-migration-cleanup' ),
+			'autoload'    => __( 'Autoload', 'koz-migration-cleanup' ),
+			'cron'        => __( 'Cron', 'koz-migration-cleanup' ),
+			'redirects'   => __( 'Redirects', 'koz-migration-cleanup' ),
+			'links'       => __( 'Attachment links', 'koz-migration-cleanup' ),
+			'compare'     => __( 'Compare', 'koz-migration-cleanup' ),
+			'log'         => __( 'Backups & log', 'koz-migration-cleanup' ),
 			'environment' => __( 'Environment', 'koz-migration-cleanup' ),
 		);
 
-		if ( ! array_key_exists( $tab, $tabs ) ) {
+		if ( ! array_key_exists( $tab, $tabs ) && 'plan' !== $tab ) {
 			$tab = 'overview';
 		}
 		?>
@@ -70,9 +123,23 @@ final class KOZMIG_Admin {
 				<?php endforeach; ?>
 			</nav>
 			<?php
+			self::notice();
 			switch ( $tab ) {
 				case 'environment':
 					self::environment_tab();
+					break;
+				case 'database':
+				case 'cleanup':
+				case 'autoload':
+				case 'cron':
+				case 'redirects':
+				case 'links':
+				case 'compare':
+				case 'log':
+					call_user_func( array( KOZMIG_Admin_Views::class, $tab ) );
+					break;
+				case 'plan':
+					KOZMIG_Admin_Views::plan( isset( $_GET['plan'] ) ? sanitize_key( wp_unslash( (string) $_GET['plan'] ) ) : '' ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only view of a stored plan.
 					break;
 				default:
 					self::overview_tab();
@@ -90,6 +157,10 @@ final class KOZMIG_Admin {
 		<?php $rescanned = filter_input( INPUT_GET, 'rescanned', FILTER_VALIDATE_INT ); ?>
 		<?php if ( 1 === $rescanned ) : ?>
 			<div class="notice notice-success inline"><p><?php echo esc_html__( 'The environment inventory was refreshed.', 'koz-migration-cleanup' ); ?></p></div>
+		<?php endif; ?>
+		<?php $ownership = KOZMIG_Ownership::report(); ?>
+		<?php if ( $ownership['totals']['orphan_bytes'] > MB_IN_BYTES ) : ?>
+			<div class="kozmig-danger-note" style="margin-top:18px"><strong><?php echo esc_html( sprintf( /* translators: %s: size. */ __( '%s of data belongs to removed or inactive plugins.', 'koz-migration-cleanup' ), size_format( $ownership['totals']['orphan_bytes'] ) ) ); ?></strong> <a href="<?php echo esc_url( self::url( 'database' ) ); ?>"><?php esc_html_e( 'Review in the Database tab', 'koz-migration-cleanup' ); ?></a></div>
 		<?php endif; ?>
 		<div class="kozmig-grid" style="margin-top:18px">
 			<div class="kozmig-card"><div class="kozmig-kpi"><?php echo esc_html( (string) count( $report['plugins'] ) ); ?></div><p><?php echo esc_html__( 'Installed plugins', 'koz-migration-cleanup' ); ?></p></div>
@@ -109,8 +180,8 @@ final class KOZMIG_Admin {
 		</div>
 		<div class="kozmig-card" style="margin-top:16px">
 			<h2><?php echo esc_html__( 'Safety model', 'koz-migration-cleanup' ); ?></h2>
-			<div class="kozmig-good-note"><strong><?php echo esc_html__( 'Read-only by default.', 'koz-migration-cleanup' ); ?></strong> <?php echo esc_html__( 'The universal scanner does not delete data, change plugin state, export option values or collect personal data.', 'koz-migration-cleanup' ); ?></div>
-			<p><?php echo esc_html__( 'Candidate matches are heuristic. A plugin-specific adapter, dry run, snapshot and explicit confirmation are required before any cleanup operation can exist.', 'koz-migration-cleanup' ); ?></p>
+			<div class="kozmig-good-note"><strong><?php echo esc_html__( 'Read-only by default.', 'koz-migration-cleanup' ); ?></strong> <?php echo esc_html__( 'Scans never change anything. A cleanup runs only after a dry run with the exact targets, a backup file and your confirmation (typing DELETE).', 'koz-migration-cleanup' ); ?></div>
+			<p><?php echo esc_html__( 'Data of WordPress core, active plugins and shared libraries is never offered for cleanup.', 'koz-migration-cleanup' ); ?></p>
 			<div class="kozmig-actions">
 				<a class="button button-primary" href="<?php echo esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=kozmig_export_environment' ), 'kozmig_export_environment' ) ); ?>"><?php echo esc_html__( 'Export environment snapshot', 'koz-migration-cleanup' ); ?></a>
 				<a class="button" href="<?php echo esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=kozmig_rescan' ), 'kozmig_rescan' ) ); ?>"><?php echo esc_html__( 'Refresh inventory', 'koz-migration-cleanup' ); ?></a>
