@@ -1,7 +1,7 @@
 {
   "slug": "koz-suite-control-center",
   "candidate_version": "0.4.8",
-  "wordpress_org_status": "In review: resubmission pending owner upload; not approved",
+  "wordpress_org_status": "LIVE 0.4.8 — initial SVN publication confirmed by owner 2026-12-07",
   "source_files": 20,
   "zip": "koz-suite-control-center-0.4.8-wordpress-review.zip",
   "sha256": "590459651036231219791d9f76244ebcfd057d8db59471485103d3eaabe289e8",
@@ -22,5 +22,10 @@
   "github_source_status": "synchronized",
   "github_release_status": "not created — GitHub Actions job failed",
   "google_drive_folder": "https://drive.google.com/drive/folders/1xsBjljwPmUyqXVJs2x7790bNo3vu9K8r",
-  "wordpress_org_review": "owner must upload corrected ZIP to existing review and reply to reviewer thread"
+  "wordpress_org_review": "APPROVED 2026-11-30; SVN trunk/assets published at revision 3849282; tags/0.4.8 creation and public version confirmed by owner 2026-12-07",
+  "wordpress_org_trunk_commit_revision": 3849282,
+  "wordpress_org_tag": "0.4.8",
+  "wordpress_org_tag_revision": "not independently recorded",
+  "wordpress_org_evidence": "Owner supplied screenshot of successful SVN trunk/assets commit 3849282 and later confirmed tag and WordPress.org advanced view 0.4.8. Public page independent fetch unavailable.",
+  "wordpress_7_2_compatibility": "pending release and Claude tests after 2026-12-08"
 }
