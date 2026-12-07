@@ -27,7 +27,7 @@ A practical collection of 12 privacy-first WordPress plugins independently maint
 | koz-google-ads-campaign-builder | 1.5.0 (WordPress.org: submission pending) |
 | koz-copy-actions | 1.1.14 |
 | koz-url-only-comment-spam | 1.1.11 |
-| koz-suite-control-center | 0.4.8 (WordPress.org: APPROVED 2026-11-30; first SVN release pending) |
+| koz-suite-control-center | 0.4.8 (WordPress.org: LIVE 2026-12-07; SVN trunk r3849282, tag 0.4.8; owner-confirmed) |
 
 ## Current bundle
 
