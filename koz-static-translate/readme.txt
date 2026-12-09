@@ -3,7 +3,7 @@ Contributors: ramirkz
 Donate link: https://github.com/ramirkoz/ua-free-plugins#support-plugin-development
 Tags: translation, multilingual, azure, static translation, language switcher
 Requires at least: 6.0
-Tested up to: 7.1
+Tested up to: 7.2
 Stable tag: 0.11.5
 Requires PHP: 8.0
 License: GPLv2 or later
@@ -37,8 +37,8 @@ Current public KOZ plugins:
 * [KOZ 404 Guard & URL Intelligence](https://wordpress.org/plugins/koz-404-guard/) — privacy-safe 404/410 diagnostics, controlled same-site redirects and URL intelligence.
 * [KOZ Consent Manager](https://wordpress.org/plugins/koz-consent-manager/) — privacy-first visitor consent, optional script control and Google Consent Mode v2 synchronization.
 * [KOZ Donate Stats & Conversions](https://wordpress.org/plugins/koz-donate-stats/) — local donation-journey analytics and consent-aware conversion events for WordPress.
-
 * [KOZ Site Bridge](https://wordpress.org/plugins/koz-site-bridge/) — secure read-only WordPress diagnostics, controlled same-site probes and authenticated REST automation.
+* [KOZ Suite Control Center](https://wordpress.org/plugins/koz-suite-control-center/) — shared KOZ status, navigation and privacy-safe inventory.
 
 = Main features =
 

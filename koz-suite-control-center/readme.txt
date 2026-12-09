@@ -3,7 +3,7 @@ Contributors: ramirkz
 Donate link: https://github.com/ramirkoz/ua-free-plugins#support-plugin-development
 Tags: admin, dashboard, diagnostics, plugin suite, privacy
 Requires at least: 6.2
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 8.0
 Stable tag: 0.4.8
 License: GPLv2 or later

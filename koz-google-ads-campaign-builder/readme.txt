@@ -3,7 +3,7 @@ Contributors: ramirkz
 Donate link: https://github.com/ramirkoz/ua-free-plugins#support-plugin-development
 Tags: google ads, ad grants, nonprofit, google ads editor, keywords
 Requires at least: 6.2
-Tested up to: 7.1
+Tested up to: 7.2
 Stable tag: 1.5.0
 Requires PHP: 8.0
 License: GPLv2 or later

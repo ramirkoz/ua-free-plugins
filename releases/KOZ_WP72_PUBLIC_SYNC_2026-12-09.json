@@ -1,0 +1,69 @@
+{
+  "date": "2026-12-09",
+  "source": "KOZ-WP72-VALIDATION-2026-12-09.zip (Claude report)",
+  "wordpress": "7.2",
+  "php": "8.4.28",
+  "plugin_check_public": {
+    "plugins": 12,
+    "errors": 0,
+    "warnings": 0
+  },
+  "private_hub": "NOT included in GitHub; 7.1 readme unchanged, PCP not rechecked",
+  "functional_code_changes": 0,
+  "readme_files_updated": 12,
+  "wordpress_org_svn": "pending owner",
+  "static_translate": "0.11.5 code release pending",
+  "readme_blobs": [
+    {
+      "path": "koz-404-guard/readme.txt",
+      "sha": "0885933c2341c0bbc965a1bf84ee2b4be5e3a34d"
+    },
+    {
+      "path": "koz-consent-manager/readme.txt",
+      "sha": "7df8ca48f6d556fdb365097ac80056f418781a61"
+    },
+    {
+      "path": "koz-copy-actions/readme.txt",
+      "sha": "a12614f281ae82bbfb198d2073d36aeb02fdcac1"
+    },
+    {
+      "path": "koz-donate-stats/readme.txt",
+      "sha": "c0765e94f05c470e50fc72cf81356c8ee1ccb875"
+    },
+    {
+      "path": "koz-seo-core/readme.txt",
+      "sha": "beca00b9a539639c42effb539e8d55e4506cf91d"
+    },
+    {
+      "path": "koz-site-bridge/readme.txt",
+      "sha": "8a8f7554a50da7a012027536358931e61b75d373"
+    },
+    {
+      "path": "koz-static-translate/readme.txt",
+      "sha": "3e2918ad584bd27d047576559a1b9adfa5b9f9a6"
+    },
+    {
+      "path": "koz-suite-control-center/readme.txt",
+      "sha": "edc7d8e933e3ad846625a4051f0bee178b927711"
+    },
+    {
+      "path": "koz-translate-diagnostics/readme.txt",
+      "sha": "b0172a59248c2ef06caa1e668deb26d40022f539"
+    },
+    {
+      "path": "koz-url-only-comment-spam/readme.txt",
+      "sha": "305349c8b9d794252083e325a820123e9e7a9519"
+    },
+    {
+      "path": "koz-google-ads-campaign-builder/readme.txt",
+      "sha": "acd8b57a3b15b02d279ede080e383949244eb569"
+    },
+    {
+      "path": "koz-migration-cleanup/readme.txt",
+      "sha": "68319eb086392c5f31568c8292801bd7a1325d92"
+    }
+  ],
+  "private_source_reports": "Google Drive only",
+  "drive_folder": "https://drive.google.com/drive/folders/1-sbZCIkO03XCQC_7L3NMuyML0FcfNQe7",
+  "test_limitations": "Several actions that modify production data were intentionally not exercised."
+}

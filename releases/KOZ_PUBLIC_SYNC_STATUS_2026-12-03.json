@@ -79,5 +79,19 @@
   "readme_policy": "Existing published-plugin readmes preserved. Static Translate and Migration & Cleanup source descriptions updated for suite links; WordPress.org readmes after 7.2 testing.",
   "wordpress_status": "KOZ Suite Control Center 0.4.8 LIVE on WordPress.org per owner confirmation 2026-12-07 (SVN trunk/assets r3849282, tag 0.4.8); other SVN updates deferred until WordPress 7.2 tests.",
   "public_zip_sha256": "81f48c8ba6ec1d67f8d632fea885944964e9a6f00e4e58d870f7abc132e45d29",
-  "next_roadmap": "After WordPress 7.2 final release scheduled 2026-12-08: backup foundation website, update WordPress, Claude tests for all suite plugins and Plugin Check, corrections, full GitHub+Google Drive resync, then update WordPress.org readmes with consistent Part of the KOZ Suite, links to Control Center, and Tested up to 7.2 only for verified plugins; publish code updates only when required."
+  "next_roadmap": "After WordPress 7.2 final release scheduled 2026-12-08: backup foundation website, update WordPress, Claude tests for all suite plugins and Plugin Check, corrections, full GitHub+Google Drive resync, then update WordPress.org readmes with consistent Part of the KOZ Suite, links to Control Center, and Tested up to 7.2 only for verified plugins; publish code updates only when required.",
+  "latest_validation": {
+    "date": "2026-12-09",
+    "site": "uafree.org",
+    "wordpress": "7.2",
+    "php": "8.4.28",
+    "public_modules_passed_plugin_check": 12,
+    "public_errors": 0,
+    "public_warnings": 0,
+    "source_readmes_updated": 12,
+    "code_changes": 0,
+    "svn_changes": "pending owner publication; 9 readme-only and full Static Translate 0.11.5",
+    "private_hub": "private; Plugin Check not rerun after 7.2 readmes",
+    "drive_folder": "https://drive.google.com/drive/folders/1-sbZCIkO03XCQC_7L3NMuyML0FcfNQe7"
+  }
 }

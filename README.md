@@ -17,16 +17,16 @@ A practical collection of 12 privacy-first WordPress plugins independently maint
 | Plugin slug | Version |
 |---|---:|
 | koz-migration-cleanup | 1.0.0 (WordPress.org: not submitted) |
-| koz-static-translate | 0.11.5 (WordPress.org: 0.10.0; SVN after 7.2 tests) |
+| koz-static-translate | 0.11.5 (WP 7.2 Plugin Check PASS; WordPress.org 0.10.0, full SVN 0.11.5 pending) |
 | koz-translate-diagnostics | 0.4.0 (WordPress.org: LIVE) |
-| koz-seo-core | 2.1.22 |
-| koz-404-guard | 2.2.0 (WordPress.org: 2.1.4 live) |
+| koz-seo-core | 2.2.0 (WordPress.org: LIVE per release register) |
+| koz-404-guard | 2.2.0 (WordPress.org: LIVE per release register) |
 | koz-site-bridge | 0.6.0 (WordPress.org: LIVE, owner-confirmed; public-index check pending) |
 | koz-consent-manager | 0.3.0 (WordPress.org: LIVE) |
 | koz-donate-stats | 1.4.0 (WordPress.org: LIVE) |
 | koz-google-ads-campaign-builder | 1.5.0 (WordPress.org: submission pending) |
-| koz-copy-actions | 1.1.14 |
-| koz-url-only-comment-spam | 1.1.11 |
+| koz-copy-actions | 1.2.0 (WordPress.org: LIVE per release register) |
+| koz-url-only-comment-spam | 1.2.0 (WordPress.org: LIVE per release register) |
 | koz-suite-control-center | 0.4.8 (WordPress.org: LIVE 2026-12-07; SVN trunk r3849282, tag 0.4.8; owner-confirmed) |
 
 ## Current bundle
@@ -36,3 +36,5 @@ A practical collection of 12 privacy-first WordPress plugins independently maint
 ## License
 
 GPL-2.0-or-later.
+
+WordPress 7.2 validation (2026-12-09): 12 public modules passed Plugin Check with 0 errors and 0 warnings (Claude report). Readmes updated in source and foundation site; WordPress.org SVN update by repository owner remains pending. The private Hub is excluded from public releases.
